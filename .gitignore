@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Data & experiment artifacts
+data/
+wandb/
+checkpoints/
+*.pt
+*.pth
