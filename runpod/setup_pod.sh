@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Runs ON the RunPod pod. Installs LeRobot with the molmoact2 extra, authenticates
+# HF + wandb, downloads the base checkpoint and dataset, and prints a dataset summary.
+#
+# Required env: HF_TOKEN, WANDB_API_KEY, DATASET_REPO_ID
+set -euo pipefail
+
+: "${HF_TOKEN:?HF_TOKEN must be set}"
+: "${WANDB_API_KEY:?WANDB_API_KEY must be set}"
+: "${DATASET_REPO_ID:?DATASET_REPO_ID must be set}"
+BASE_CHECKPOINT="${BASE_CHECKPOINT:-allenai/MolmoAct2-SO100_101}"
+
+cd /workspace
+export HF_HOME=/workspace/hf_cache
+export DEBIAN_FRONTEND=noninteractive
+
+echo "=== System info ==="
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+df -h /workspace | tail -1
+
+echo "=== Installing uv + LeRobot (molmoact2 extra) ==="
+command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+
+if [ ! -d lerobot ]; then
+  git clone https://github.com/huggingface/lerobot.git
+fi
+cd lerobot
+if ! uv sync --locked --extra molmoact2 2>/tmp/uv_sync.log; then
+  echo "molmoact2 extra not on main (see /tmp/uv_sync.log); falling back to allenai/lerobot molmoact2-policy branch"
+  cd /workspace
+  rm -rf lerobot
+  git clone -b molmoact2-policy https://github.com/allenai/lerobot.git
+  cd lerobot
+  uv sync --locked --extra molmoact2
+fi
+
+echo "=== Authenticating ==="
+uv run hf auth login --token "$HF_TOKEN" >/dev/null
+uv run wandb login "$WANDB_API_KEY" >/dev/null
+echo "HF: $(uv run hf auth whoami 2>/dev/null | head -1)"
+
+echo "=== Downloading base checkpoint: $BASE_CHECKPOINT ==="
+uv run hf download "$BASE_CHECKPOINT" >/dev/null
+echo "=== norm_stats.json metadata_by_tag (for setup_type/chunk_size) ==="
+uv run python - "$BASE_CHECKPOINT" <<'EOF'
+import json, sys
+from huggingface_hub import hf_hub_download
+p = hf_hub_download(sys.argv[1], "norm_stats.json")
+d = json.load(open(p))
+meta = d.get("metadata_by_tag", d)
+for tag, m in (meta.items() if isinstance(meta, dict) else []):
+    if isinstance(m, dict):
+        keep = {k: v for k, v in m.items() if not isinstance(v, (list, dict)) or k in ("image_keys",)}
+        print(f"[{tag}] {json.dumps(keep)}")
+EOF
+
+echo "=== Downloading + inspecting dataset: $DATASET_REPO_ID ==="
+uv run python - "$DATASET_REPO_ID" <<'EOF'
+import sys
+from lerobot.datasets.lerobot_dataset import LeRobotDataset, LeRobotDatasetMetadata
+repo_id = sys.argv[1]
+meta = LeRobotDatasetMetadata(repo_id)
+print(f"episodes={meta.total_episodes} frames={meta.total_frames} fps={meta.fps}")
+print("features:")
+for k, v in meta.features.items():
+    print(f"  {k}: shape={v.get('shape')} dtype={v.get('dtype')}")
+print("camera keys:", [k for k in meta.features if "image" in k])
+has_quantiles = any("q01" in str(s) or "quantile" in str(s).lower() for s in [meta.stats or {}])
+print("stats keys sample:", list((meta.stats or {}).get("action", {}).keys()) if meta.stats else "NO STATS")
+EOF
+
+echo "=== Adding quantile stats (needed for MolmoAct2 default normalization) ==="
+uv run python src/lerobot/scripts/augment_dataset_quantile_stats.py --repo-id="$DATASET_REPO_ID" \
+  || echo "WARNING: quantile stats script failed — train with MEAN_STD normalization_mapping instead"
+
+echo "=== Setup complete ==="

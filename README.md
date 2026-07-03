@@ -1,23 +1,45 @@
 # molmoactv2-ft
 
-Fine-tuning MolmoAct v2 on a custom dataset.
+Fine-tuning [allenai/MolmoAct2-SO100_101](https://huggingface.co/allenai/MolmoAct2-SO100_101)
+(5B VLA: Molmo2-ER + flow-matching action expert, pretrained for SO-100/SO-101 arms)
+on a custom LeRobot dataset, via [LeRobot's molmoact2 policy](https://huggingface.co/docs/lerobot/main/en/molmoact2).
 
-Current state: environment sanity check — a small MNIST classifier trained with
-[Weights & Biases](https://wandb.ai) tracking to verify PyTorch (MPS) + wandb work end-to-end.
-MolmoAct-specific code will land here later (actual fine-tuning will target a CUDA machine).
+Approach: **LoRA on the VLM, action expert fully trainable** (Ai2's recommendation for
+small datasets), trained on a RunPod A100 80GB, tracked in wandb (`molmoactv2-ft` project).
 
-## Setup
+## Fine-tuning workflow (RunPod)
+
+```bash
+export RUNPOD_API_KEY=...   # runpod.io -> Settings -> API Keys
+export HF_TOKEN=...
+export WANDB_API_KEY=...
+
+# 1. Edit configs/so101_lora.env (DATASET_REPO_ID at minimum)
+# 2. Create the pod (prints SSH command when ready)
+bash runpod/provision.sh
+# 3. Copy scripts + env to the pod, then on the pod:
+bash setup_pod.sh          # installs lerobot[molmoact2], downloads model+dataset, inspects dataset
+SMOKE=1 bash train_so101.sh  # 100-step pipeline validation
+bash train_so101.sh          # full run
+# 4. Afterwards: retrieve outputs/<job>/checkpoints, STOP THE POD
+```
+
+Key gotchas (from the MolmoAct2 LeRobot docs):
+- **Joint calibration**: the SO100_101 checkpoint uses the pre-0.5.0 LeRobot joint
+  convention — fine-tuning/deployment needs `joint_signs=[1,-1,1,1,1,1]`,
+  `joint_offsets=[0,90,90,0,0,0]` or the arm moves the wrong way.
+- Dataset needs **quantile normalization stats** (setup script adds them) or
+  MEAN_STD fallback.
+- Checkpoint camera keys are `cam0`/`cam1` (primary/secondary) — map your dataset's
+  keys via `IMAGE_KEYS` in `configs/so101_lora.env`.
+
+## MNIST sanity check (phase 1)
 
 ```bash
 uv sync
-uv run wandb login   # one-time, needs a wandb API key
-```
-
-## Run the sanity check
-
-```bash
 uv run python src/train_mnist.py
 ```
 
 Trains a small CNN on MNIST for 3 epochs (~a minute on Apple Silicon) and logs
-loss/accuracy/sample predictions to the `molmoactv2-ft` wandb project.
+loss/accuracy/sample predictions to the `molmoactv2-ft` wandb project — verifies
+the local PyTorch + wandb tooling.
