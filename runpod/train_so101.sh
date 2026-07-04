@@ -18,6 +18,10 @@ SETUP_TYPE="${SETUP_TYPE:-single so100/so101 robotic arm in molmoact2}"
 CONTROL_MODE="${CONTROL_MODE:-absolute joint pose}"
 NORMALIZE_GRIPPER="${NORMALIZE_GRIPPER:-true}"
 IMAGE_KEYS="${IMAGE_KEYS:-[\"observation.images.up\",\"observation.images.side\"]}"
+# MEAN_STD uses the mean/std stats every LeRobot dataset already ships, avoiding
+# the torchcodec-based quantile-stats step (which the base image's ffmpeg can't
+# satisfy). Override to quantile normalization once that toolchain is fixed.
+NORMALIZATION_MAPPING="${NORMALIZATION_MAPPING:-{\"ACTION\":\"MEAN_STD\",\"STATE\":\"MEAN_STD\",\"VISUAL\":\"IDENTITY\"}}"
 WANDB_ENTITY="${WANDB_ENTITY:-pahwani-aryan-neuristiq}"
 WANDB_PROJECT="${WANDB_PROJECT:-molmoactv2-ft}"
 
@@ -62,6 +66,7 @@ uv run accelerate launch \
   --policy.gradient_checkpointing=true \
   --policy.freeze_embedding=true \
   --policy.normalize_gripper="$NORMALIZE_GRIPPER" \
+  --policy.normalization_mapping="$NORMALIZATION_MAPPING" \
   --policy.push_to_hub=false \
   --wandb.enable=true \
   --wandb.entity="$WANDB_ENTITY" \

@@ -84,8 +84,15 @@ has_quantiles = any("q01" in str(s) or "quantile" in str(s).lower() for s in [me
 print("stats keys sample:", list((meta.stats or {}).get("action", {}).keys()) if meta.stats else "NO STATS")
 EOF
 
-echo "=== Adding quantile stats (needed for MolmoAct2 default normalization) ==="
-uv run python src/lerobot/scripts/augment_dataset_quantile_stats.py --repo-id="$DATASET_REPO_ID" \
-  || echo "WARNING: quantile stats script failed — train with MEAN_STD normalization_mapping instead"
+# Quantile stats need torchcodec video decode, which the base image's ffmpeg
+# can't satisfy. We train with MEAN_STD normalization instead, so skip this by
+# default. Set USE_QUANTILE=1 to attempt it (once the toolchain is fixed).
+if [ "${USE_QUANTILE:-0}" = "1" ]; then
+  echo "=== Adding quantile stats ==="
+  uv run python src/lerobot/scripts/augment_dataset_quantile_stats.py --repo-id="$DATASET_REPO_ID" \
+    || echo "WARNING: quantile stats failed — train with MEAN_STD normalization_mapping"
+else
+  echo "=== Skipping quantile stats (training with MEAN_STD normalization) ==="
+fi
 
 echo "=== Setup complete ==="
