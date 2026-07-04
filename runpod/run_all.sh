@@ -121,8 +121,16 @@ else
   run_remote train_so101.sh train "SMOKE=1" 60
 fi
 
-echo "=== Fetching final checkpoint ==="
-mkdir -p outputs
-"${SCP[@]}" -r "root@$SSH_IP:/workspace/lerobot/outputs/*" outputs/ || echo "checkpoint fetch failed — grab manually before pod dies"
+# The checkpoint is ~11GB (full 5B model). Smoke runs are throwaway validation,
+# so don't drag it across the network. For real runs, prefer pushing to the HF
+# Hub from the pod (fast, same-region) via --policy.push_to_hub; scp of an 11GB
+# checkpoint from EU to a local machine is slow. Only scp when FETCH_CKPT=1.
+if [ "${FULL:-0}" = "1" ] && [ "${FETCH_CKPT:-0}" = "1" ]; then
+  echo "=== Fetching final checkpoint (large; ~11GB) ==="
+  mkdir -p outputs
+  "${SCP[@]}" -r "root@$SSH_IP:/workspace/lerobot/outputs/*" outputs/ || echo "checkpoint fetch failed — grab manually before pod dies"
+else
+  echo "=== Skipping checkpoint download (throwaway for smoke; use HF push for full runs) ==="
+fi
 
 echo "=== Done — pod will be terminated by the exit trap ==="
