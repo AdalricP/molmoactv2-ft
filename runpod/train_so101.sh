@@ -76,6 +76,7 @@ uv run accelerate launch \
   --policy.normalization_mapping="$NORMALIZATION_MAPPING" \
   --policy.push_to_hub=false \
   --wandb.enable=true \
+  --wandb.disable_artifact=true \
   --wandb.entity="$WANDB_ENTITY" \
   --wandb.project="$WANDB_PROJECT" \
   --job_name="$JOB_NAME" \
