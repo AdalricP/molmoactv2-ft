@@ -32,31 +32,29 @@ echo "=== Installing uv + LeRobot (molmoact2 extra) ==="
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 
-# /workspace can be network storage that persists across pods — treat a
-# half-cloned repo as stale.
-if [ -d lerobot ] && [ ! -f lerobot/pyproject.toml ]; then
-  rm -rf lerobot
+# Pin to huggingface/lerobot main — its molmoact2 flag interface matches our
+# training args and the HF docs. /workspace persists across pods, so wipe a
+# stale/half checkout or a different remote (an earlier fallback left the
+# allenai branch here, which has a divergent flag interface).
+if [ -d lerobot ]; then
+  if [ ! -f lerobot/pyproject.toml ] || ! git -C lerobot remote get-url origin 2>/dev/null | grep -q 'huggingface/lerobot'; then
+    echo "Wiping stale/non-main lerobot checkout"
+    rm -rf lerobot
+  fi
 fi
 if [ ! -d lerobot ]; then
   git clone --depth 1 --quiet https://github.com/huggingface/lerobot.git
 fi
 cd lerobot
 # Python 3.14 (the base image's uv default) breaks LeRobot's config parser
-# ('str | None is not callable'); 3.11 is below LeRobot's requires-python
-# (>=3.12). 3.12 satisfies both. Discard any wrong-version venv on the volume.
+# ('str | None is not callable'); 3.11 is below requires-python (>=3.12).
+# 3.12 satisfies both. Discard any wrong-version venv on the volume.
 PYVER=3.12
 if [ -x .venv/bin/python ] && ! .venv/bin/python --version 2>&1 | grep -q " $PYVER"; then
   echo "Removing cached venv (wrong Python version)"
   rm -rf .venv
 fi
-if ! uv sync --locked --python "$PYVER" --extra molmoact2 --extra training 2>/tmp/uv_sync.log; then
-  echo "molmoact2 extra not on main (see /tmp/uv_sync.log); falling back to allenai/lerobot molmoact2-policy branch"
-  cd /workspace
-  rm -rf lerobot
-  git clone --depth 1 --quiet -b molmoact2-policy https://github.com/allenai/lerobot.git
-  cd lerobot
-  uv sync --locked --python "$PYVER" --extra molmoact2 --extra training
-fi
+uv sync --locked --python "$PYVER" --extra molmoact2 --extra training
 
 echo "=== Sanity: Python + training deps ==="
 # No CLI logins: wandb and huggingface_hub read WANDB_API_KEY / HF_TOKEN env
