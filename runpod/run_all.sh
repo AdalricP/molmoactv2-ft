@@ -18,7 +18,19 @@ bash runpod/pod.sh balance
 echo "=== Provisioning pod ==="
 bash runpod/provision.sh
 source runpod/.pod_info
-SSH_BASE=(-i "$HOME/.runpod/ssh/runpodctl-ssh-key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
+SSH_BASE=(-i "$HOME/.runpod/ssh/runpodctl-ssh-key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+
+# Pods in this DC have shown sshd resets shortly after boot — retry any
+# short-lived remote command a few times before giving up.
+retry_ssh() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    "$@" && return 0
+    echo "(remote command failed, retry $attempt/5)" >&2
+    sleep 15
+  done
+  return 1
+}
 SSH=(ssh "${SSH_BASE[@]}" -p "$SSH_PORT" "root@$SSH_IP")
 SCP=(scp "${SSH_BASE[@]}" -P "$SSH_PORT")
 
@@ -36,9 +48,11 @@ for i in $(seq 1 30); do
   sleep 10
 done
 [ "$SSH_OK" = "1" ] || { echo "SSH never became reachable — aborting (pod will be terminated)" >&2; exit 1; }
+echo "SSH reachable — letting the pod settle for 60s (sshd restarts shortly after boot)"
+sleep 60
 
 echo "=== Copying scripts ==="
-"${SCP[@]}" runpod/setup_pod.sh runpod/train_so101.sh "root@$SSH_IP:/workspace/"
+retry_ssh "${SCP[@]}" runpod/setup_pod.sh runpod/train_so101.sh "root@$SSH_IP:/workspace/"
 
 REMOTE_ENV="DATASET_REPO_ID='$DATASET_REPO_ID' BASE_CHECKPOINT='$BASE_CHECKPOINT' \
   WANDB_API_KEY='$WANDB_KEY' HF_TOKEN='${HF_TOKEN:-}' \
@@ -51,7 +65,7 @@ REMOTE_ENV="DATASET_REPO_ID='$DATASET_REPO_ID' BASE_CHECKPOINT='$BASE_CHECKPOINT
 # resets, which killed a previous attempt mid-install.
 run_remote() {
   local script=$1 name=$2 extra_env=${3:-} timeout_min=${4:-90}
-  "${SSH[@]}" "cd /workspace && rm -f $name.exit && env $REMOTE_ENV $extra_env nohup bash -c 'bash $script; echo \$? > $name.exit' > $name.log 2>&1 < /dev/null &"
+  retry_ssh "${SSH[@]}" "cd /workspace && rm -f $name.exit && env $REMOTE_ENV $extra_env nohup bash -c 'bash $script; echo \$? > $name.exit' > $name.log 2>&1 < /dev/null &"
   local lines=0 misses=0
   for i in $(seq 1 $((timeout_min * 3))); do
     sleep 20
