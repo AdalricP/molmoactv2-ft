@@ -31,20 +31,19 @@ if [ ! -d lerobot ]; then
   git clone --depth 1 --quiet https://github.com/huggingface/lerobot.git
 fi
 cd lerobot
-if ! uv sync --locked --extra molmoact2 2>/tmp/uv_sync.log; then
+if ! uv sync --locked --extra molmoact2 --extra training 2>/tmp/uv_sync.log; then
   echo "molmoact2 extra not on main (see /tmp/uv_sync.log); falling back to allenai/lerobot molmoact2-policy branch"
   cd /workspace
   rm -rf lerobot
   git clone --depth 1 --quiet -b molmoact2-policy https://github.com/allenai/lerobot.git
   cd lerobot
-  uv sync --locked --extra molmoact2
+  uv sync --locked --extra molmoact2 --extra training
 fi
 
-echo "=== Auth + wandb package ==="
+echo "=== Sanity: training deps importable ==="
 # No CLI logins: wandb and huggingface_hub read WANDB_API_KEY / HF_TOKEN env
-# vars directly at runtime. wandb isn't pulled in by the molmoact2 extra.
-uv pip install --quiet wandb
-uv run python -c "import wandb; print('wandb', wandb.__version__)"
+# vars directly at runtime.
+uv run python -c "import wandb, datasets, accelerate; print('wandb', wandb.__version__, '| datasets', datasets.__version__, '| accelerate', accelerate.__version__)"
 
 echo "=== Downloading base checkpoint: $BASE_CHECKPOINT ==="
 uv run python -c "from huggingface_hub import snapshot_download; snapshot_download('$BASE_CHECKPOINT')" >/dev/null
