@@ -16,7 +16,7 @@ if [ -z "$API_KEY" ]; then
 fi
 
 echo "Creating pod '$POD_NAME' ($GPU_TYPE, ${VOLUME_GB}GB volume)..."
-RESPONSE=$(curl -sf --max-time 60 -X POST https://rest.runpod.io/v1/pods \
+RESPONSE=$(curl -s --max-time 60 -X POST https://rest.runpod.io/v1/pods \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d "{
@@ -25,14 +25,17 @@ RESPONSE=$(curl -sf --max-time 60 -X POST https://rest.runpod.io/v1/pods \
     \"gpuTypeIds\": [\"$GPU_TYPE\"],
     \"gpuCount\": 1,
     \"cloudType\": \"SECURE\",
+    \"supportPublicIp\": true,
     \"volumeInGb\": $VOLUME_GB,
     \"containerDiskInGb\": $CONTAINER_DISK_GB,
     \"volumeMountPath\": \"/workspace\",
-    \"ports\": [\"22/tcp\"],
-    \"startSsh\": true
+    \"ports\": [\"22/tcp\"]
   }")
 
-POD_ID=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
+POD_ID=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])" 2>/dev/null) || {
+  echo "Pod creation failed: $RESPONSE" >&2
+  exit 1
+}
 echo "Pod created: $POD_ID"
 echo "Waiting for it to reach RUNNING with SSH..."
 
