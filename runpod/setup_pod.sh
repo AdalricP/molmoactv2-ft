@@ -5,7 +5,7 @@
 # Required env: HF_TOKEN, WANDB_API_KEY, DATASET_REPO_ID
 set -euo pipefail
 
-: "${HF_TOKEN:?HF_TOKEN must be set}"
+# HF_TOKEN optional: only needed for gated/private repos
 : "${WANDB_API_KEY:?WANDB_API_KEY must be set}"
 : "${DATASET_REPO_ID:?DATASET_REPO_ID must be set}"
 BASE_CHECKPOINT="${BASE_CHECKPOINT:-allenai/MolmoAct2-SO100_101}"
@@ -36,9 +36,13 @@ if ! uv sync --locked --extra molmoact2 2>/tmp/uv_sync.log; then
 fi
 
 echo "=== Authenticating ==="
-uv run hf auth login --token "$HF_TOKEN" >/dev/null
+if [ -n "${HF_TOKEN:-}" ]; then
+  uv run hf auth login --token "$HF_TOKEN" >/dev/null
+  echo "HF: $(uv run hf auth whoami 2>/dev/null | head -1)"
+else
+  echo "HF: anonymous (public repos only)"
+fi
 uv run wandb login "$WANDB_API_KEY" >/dev/null
-echo "HF: $(uv run hf auth whoami 2>/dev/null | head -1)"
 
 echo "=== Downloading base checkpoint: $BASE_CHECKPOINT ==="
 uv run hf download "$BASE_CHECKPOINT" >/dev/null
