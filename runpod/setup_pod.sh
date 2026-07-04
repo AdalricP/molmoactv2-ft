@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Runs ON the RunPod pod. Installs LeRobot with the molmoact2 extra, authenticates
-# HF + wandb, downloads the base checkpoint and dataset, and prints a dataset summary.
+# Runs ON the RunPod pod. Installs LeRobot with the molmoact2 extra, downloads the
+# base checkpoint and dataset, adds quantile stats, prints a dataset summary.
+# Idempotent: repo, venv (/workspace/lerobot/.venv) and model cache
+# (HF_HOME=/workspace/hf_cache) live on the persistent network volume, so a warm
+# volume skips the clone, most of uv sync, and the 10GB download.
 #
-# Required env: HF_TOKEN, WANDB_API_KEY, DATASET_REPO_ID
+# Required env: WANDB_API_KEY, DATASET_REPO_ID (HF_TOKEN optional)
 set -euo pipefail
 
 # HF_TOKEN optional: only needed for gated/private repos

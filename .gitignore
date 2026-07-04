@@ -13,3 +13,6 @@ runpod/.pod_info
 runpod/*.log
 outputs/
 .env
+runpod/.volume_env
+runpod/.active_pods
+runpod/.rpkey
