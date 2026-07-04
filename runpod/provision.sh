@@ -52,6 +52,8 @@ print(f'{ip}:{port}' if ip and port else '')")
   if [ "$STATUS" = "RUNNING" ] && [ -n "${SSH#:}" ] && [ "$SSH" != ":" ]; then
     IP="${SSH%%:*}"; PORT="${SSH##*:}"
     echo "Pod is RUNNING."
+    INFO_FILE="$(dirname "$0")/.pod_info"
+    printf 'POD_ID=%s\nSSH_IP=%s\nSSH_PORT=%s\n' "$POD_ID" "$IP" "$PORT" > "$INFO_FILE"
     echo "POD_ID=$POD_ID"
     echo "SSH: ssh -i ~/.runpod/ssh/RunPod-Key-Go -p $PORT root@$IP"
     exit 0

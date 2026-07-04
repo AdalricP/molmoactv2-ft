@@ -12,10 +12,12 @@ JOB_NAME="${JOB_NAME:-so101-lora-v1}"
 STEPS="${STEPS:-10000}"
 BATCH_SIZE="${BATCH_SIZE:-16}"
 SAVE_FREQ="${SAVE_FREQ:-2000}"
-CHUNK_SIZE="${CHUNK_SIZE:-25}"
-SETUP_TYPE="${SETUP_TYPE:-single so100 robotic arm}"
+# Defaults match the checkpoint's norm_stats.json [so100_so101_molmoact2] metadata
+CHUNK_SIZE="${CHUNK_SIZE:-30}"
+SETUP_TYPE="${SETUP_TYPE:-single so100/so101 robotic arm in molmoact2}"
 CONTROL_MODE="${CONTROL_MODE:-absolute joint pose}"
-IMAGE_KEYS="${IMAGE_KEYS:-[\"observation.images.cam0\",\"observation.images.cam1\"]}"
+NORMALIZE_GRIPPER="${NORMALIZE_GRIPPER:-true}"
+IMAGE_KEYS="${IMAGE_KEYS:-[\"observation.images.up\",\"observation.images.side\"]}"
 WANDB_ENTITY="${WANDB_ENTITY:-pahwani-aryan-neuristiq}"
 WANDB_PROJECT="${WANDB_PROJECT:-molmoactv2-ft}"
 
@@ -58,7 +60,7 @@ uv run accelerate launch \
   --policy.num_flow_timesteps=8 \
   --policy.gradient_checkpointing=true \
   --policy.freeze_embedding=true \
-  --policy.normalize_gripper=false \
+  --policy.normalize_gripper="$NORMALIZE_GRIPPER" \
   --policy.push_to_hub=false \
   --wandb.enable=true \
   --wandb.entity="$WANDB_ENTITY" \

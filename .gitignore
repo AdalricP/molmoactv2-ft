@@ -9,3 +9,6 @@ wandb/
 checkpoints/
 *.pt
 *.pth
+runpod/.pod_info
+runpod/*.log
+outputs/

@@ -14,14 +14,18 @@ export RUNPOD_API_KEY=...   # runpod.io -> Settings -> API Keys
 export HF_TOKEN=...
 export WANDB_API_KEY=...
 
-# 1. Edit configs/so101_lora.env (DATASET_REPO_ID at minimum)
-# 2. Create the pod (prints SSH command when ready)
-bash runpod/provision.sh
-# 3. Copy scripts + env to the pod, then on the pod:
-bash setup_pod.sh          # installs lerobot[molmoact2], downloads model+dataset, inspects dataset
-SMOKE=1 bash train_so101.sh  # 100-step pipeline validation
-bash train_so101.sh          # full run
-# 4. Afterwards: retrieve outputs/<job>/checkpoints, STOP THE POD
+# One command: balance check -> provision A100 -> setup -> smoke run -> auto-terminate pod
+bash runpod/run_all.sh
+# Full training instead of the 100-step smoke run:
+FULL=1 bash runpod/run_all.sh
+
+# Point at your own dataset by editing DATASET_REPO_ID (and IMAGE_KEYS) in
+# configs/so101_lora.env — default is the public lerobot/svla_so101_pickplace.
+
+# Helpers:
+bash runpod/pod.sh balance          # credit balance + current spend/hr
+bash runpod/pod.sh list             # running pods
+bash runpod/pod.sh terminate <id>   # kill a pod (stops all billing)
 ```
 
 Key gotchas (from the MolmoAct2 LeRobot docs):
