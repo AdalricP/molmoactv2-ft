@@ -36,6 +36,13 @@ cd /workspace/lerobot
 export HF_HOME=/workspace/hf_cache
 export TOKENIZERS_PARALLELISM=false
 
+# The output dir persists on the network volume; LeRobot refuses to overwrite an
+# existing one (resume is off). Clear it for a clean start. (Set RESUME=1 to keep
+# it and resume a prior run instead.)
+if [ "${RESUME:-0}" != "1" ]; then
+  rm -rf "outputs/$JOB_NAME"
+fi
+
 # SO-100/101 joint frame correction (pre-0.5.0 vs >= 0.5.0 LeRobot calibration):
 # the checkpoint expects joint_signs=[1,-1,1,1,1,1], joint_offsets=[0,90,90,0,0,0].
 # Exposed as config fields in configuration_molmoact2.py; if the installed version
