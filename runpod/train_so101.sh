@@ -27,6 +27,7 @@ if [ "${SMOKE:-0}" = "1" ]; then
   SAVE_FREQ=100
 fi
 
+export PATH="$HOME/.local/bin:$PATH"
 cd /workspace/lerobot
 export HF_HOME=/workspace/hf_cache
 export TOKENIZERS_PARALLELISM=false

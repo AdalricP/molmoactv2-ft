@@ -18,6 +18,12 @@ echo "=== System info ==="
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 df -h /workspace | tail -1
 
+echo "=== Installing system FFmpeg (torchcodec needs libav* for video decode) ==="
+if ! ldconfig -p | grep -q libavutil; then
+  apt-get update -qq && apt-get install -y -qq ffmpeg
+fi
+ldconfig -p | grep -o 'libavutil.so[.0-9]*' | head -1 || echo "WARNING: libavutil still missing"
+
 echo "=== Installing uv + LeRobot (molmoact2 extra) ==="
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
