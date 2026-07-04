@@ -47,15 +47,46 @@ REMOTE_ENV="DATASET_REPO_ID='$DATASET_REPO_ID' BASE_CHECKPOINT='$BASE_CHECKPOINT
   NORMALIZE_GRIPPER='$NORMALIZE_GRIPPER' IMAGE_KEYS='$IMAGE_KEYS' \
   WANDB_ENTITY='$WANDB_ENTITY' WANDB_PROJECT='$WANDB_PROJECT'"
 
+# Run a script on the pod detached (nohup), then poll — survives SSH connection
+# resets, which killed a previous attempt mid-install.
+run_remote() {
+  local script=$1 name=$2 extra_env=${3:-} timeout_min=${4:-90}
+  "${SSH[@]}" "cd /workspace && rm -f $name.exit && env $REMOTE_ENV $extra_env nohup bash -c 'bash $script; echo \$? > $name.exit' > $name.log 2>&1 < /dev/null &"
+  local lines=0 misses=0
+  for i in $(seq 1 $((timeout_min * 3))); do
+    sleep 20
+    local out
+    if ! out=$("${SSH[@]}" "tail -n +$((lines + 1)) /workspace/$name.log 2>/dev/null; printf '\n__EXIT__%s' \"\$(cat /workspace/$name.exit 2>/dev/null)\"" 2>/dev/null); then
+      misses=$((misses + 1))
+      echo "(ssh unreachable, retry $misses/10)"
+      [ "$misses" -ge 10 ] && { echo "pod unreachable for too long — aborting" >&2; return 1; }
+      continue
+    fi
+    misses=0
+    local body="${out%$'\n'__EXIT__*}" exitc="${out##*__EXIT__}"
+    if [ -n "$body" ]; then
+      printf '%s\n' "$body" | tee -a "runpod/$name.log"
+      lines=$((lines + $(printf '%s\n' "$body" | wc -l)))
+    fi
+    if [ -n "$exitc" ]; then
+      [ "$exitc" = "0" ] && return 0
+      echo "$name failed with exit code $exitc" >&2
+      return 1
+    fi
+  done
+  echo "$name timed out after ${timeout_min} min" >&2
+  return 1
+}
+
 echo "=== Running setup on pod (~20-40 min: installs + model download) ==="
-"${SSH[@]}" "cd /workspace && env $REMOTE_ENV bash setup_pod.sh" 2>&1 | tee runpod/setup.log
+run_remote setup_pod.sh setup "" 60
 
 if [ "${FULL:-0}" = "1" ]; then
   echo "=== FULL training run ==="
-  "${SSH[@]}" "cd /workspace && env $REMOTE_ENV bash train_so101.sh" 2>&1 | tee runpod/train.log
+  run_remote train_so101.sh train "" 720
 else
   echo "=== SMOKE run (100 steps) ==="
-  "${SSH[@]}" "cd /workspace && env $REMOTE_ENV SMOKE=1 bash train_so101.sh" 2>&1 | tee runpod/train.log
+  run_remote train_so101.sh train "SMOKE=1" 60
 fi
 
 echo "=== Fetching final checkpoint ==="

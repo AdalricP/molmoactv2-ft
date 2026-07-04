@@ -23,14 +23,14 @@ command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 
 if [ ! -d lerobot ]; then
-  git clone https://github.com/huggingface/lerobot.git
+  git clone --depth 1 --quiet https://github.com/huggingface/lerobot.git
 fi
 cd lerobot
 if ! uv sync --locked --extra molmoact2 2>/tmp/uv_sync.log; then
   echo "molmoact2 extra not on main (see /tmp/uv_sync.log); falling back to allenai/lerobot molmoact2-policy branch"
   cd /workspace
   rm -rf lerobot
-  git clone -b molmoact2-policy https://github.com/allenai/lerobot.git
+  git clone --depth 1 --quiet -b molmoact2-policy https://github.com/allenai/lerobot.git
   cd lerobot
   uv sync --locked --extra molmoact2
 fi
