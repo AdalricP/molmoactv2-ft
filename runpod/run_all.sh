@@ -18,8 +18,9 @@ bash runpod/pod.sh balance
 echo "=== Provisioning pod ==="
 bash runpod/provision.sh
 source runpod/.pod_info
-SSH_OPTS=(-i "$HOME/.runpod/ssh/RunPod-Key-Go" -p "$SSH_PORT" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
-SSH=(ssh "${SSH_OPTS[@]}" "root@$SSH_IP")
+SSH_BASE=(-i "$HOME/.runpod/ssh/RunPod-Key-Go" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
+SSH=(ssh "${SSH_BASE[@]}" -p "$SSH_PORT" "root@$SSH_IP")
+SCP=(scp "${SSH_BASE[@]}" -P "$SSH_PORT")
 
 cleanup() {
   echo "=== Terminating pod $POD_ID ==="
@@ -32,7 +33,7 @@ echo "=== Waiting for SSH ==="
 for i in $(seq 1 30); do "${SSH[@]}" true 2>/dev/null && break; sleep 10; done
 
 echo "=== Copying scripts ==="
-scp "${SSH_OPTS[@]}" runpod/setup_pod.sh runpod/train_so101.sh "root@$SSH_IP:/workspace/"
+"${SCP[@]}" runpod/setup_pod.sh runpod/train_so101.sh "root@$SSH_IP:/workspace/"
 
 REMOTE_ENV="DATASET_REPO_ID='$DATASET_REPO_ID' BASE_CHECKPOINT='$BASE_CHECKPOINT' \
   WANDB_API_KEY='$WANDB_KEY' HF_TOKEN='${HF_TOKEN:-}' \
@@ -54,6 +55,6 @@ fi
 
 echo "=== Fetching final checkpoint ==="
 mkdir -p outputs
-scp -r "${SSH_OPTS[@]}" "root@$SSH_IP:/workspace/lerobot/outputs/*" outputs/ || echo "checkpoint fetch failed — grab manually before pod dies"
+"${SCP[@]}" -r "root@$SSH_IP:/workspace/lerobot/outputs/*" outputs/ || echo "checkpoint fetch failed — grab manually before pod dies"
 
 echo "=== Done — pod will be terminated by the exit trap ==="
