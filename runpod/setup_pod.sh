@@ -22,6 +22,11 @@ echo "=== Installing uv + LeRobot (molmoact2 extra) ==="
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 
+# /workspace can be network storage that persists across pods — treat a
+# half-cloned repo as stale.
+if [ -d lerobot ] && [ ! -f lerobot/pyproject.toml ]; then
+  rm -rf lerobot
+fi
 if [ ! -d lerobot ]; then
   git clone --depth 1 --quiet https://github.com/huggingface/lerobot.git
 fi
@@ -35,17 +40,14 @@ if ! uv sync --locked --extra molmoact2 2>/tmp/uv_sync.log; then
   uv sync --locked --extra molmoact2
 fi
 
-echo "=== Authenticating ==="
-if [ -n "${HF_TOKEN:-}" ]; then
-  uv run hf auth login --token "$HF_TOKEN" >/dev/null
-  echo "HF: $(uv run hf auth whoami 2>/dev/null | head -1)"
-else
-  echo "HF: anonymous (public repos only)"
-fi
-uv run wandb login "$WANDB_API_KEY" >/dev/null
+echo "=== Auth + wandb package ==="
+# No CLI logins: wandb and huggingface_hub read WANDB_API_KEY / HF_TOKEN env
+# vars directly at runtime. wandb isn't pulled in by the molmoact2 extra.
+uv pip install --quiet wandb
+uv run python -c "import wandb; print('wandb', wandb.__version__)"
 
 echo "=== Downloading base checkpoint: $BASE_CHECKPOINT ==="
-uv run hf download "$BASE_CHECKPOINT" >/dev/null
+uv run python -c "from huggingface_hub import snapshot_download; snapshot_download('$BASE_CHECKPOINT')" >/dev/null
 echo "=== norm_stats.json metadata_by_tag (for setup_type/chunk_size) ==="
 uv run python - "$BASE_CHECKPOINT" <<'EOF'
 import json, sys
