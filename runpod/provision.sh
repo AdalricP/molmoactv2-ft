@@ -58,7 +58,7 @@ print(f'{ip}:{port}' if ip and port else '')")
     INFO_FILE="$(dirname "$0")/.pod_info"
     printf 'POD_ID=%s\nSSH_IP=%s\nSSH_PORT=%s\n' "$POD_ID" "$IP" "$PORT" > "$INFO_FILE"
     echo "POD_ID=$POD_ID"
-    echo "SSH: ssh -i ~/.runpod/ssh/RunPod-Key-Go -p $PORT root@$IP"
+    echo "SSH: ssh -i ~/.runpod/ssh/runpodctl-ssh-key -p $PORT root@$IP"
     exit 0
   fi
   echo "  status=$STATUS ssh=$SSH (attempt $i/60)"

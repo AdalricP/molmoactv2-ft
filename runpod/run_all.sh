@@ -18,7 +18,7 @@ bash runpod/pod.sh balance
 echo "=== Provisioning pod ==="
 bash runpod/provision.sh
 source runpod/.pod_info
-SSH_BASE=(-i "$HOME/.runpod/ssh/RunPod-Key-Go" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
+SSH_BASE=(-i "$HOME/.runpod/ssh/runpodctl-ssh-key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
 SSH=(ssh "${SSH_BASE[@]}" -p "$SSH_PORT" "root@$SSH_IP")
 SCP=(scp "${SSH_BASE[@]}" -P "$SSH_PORT")
 
@@ -30,7 +30,12 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=== Waiting for SSH ==="
-for i in $(seq 1 30); do "${SSH[@]}" true 2>/dev/null && break; sleep 10; done
+SSH_OK=0
+for i in $(seq 1 30); do
+  if "${SSH[@]}" true 2>/dev/null; then SSH_OK=1; break; fi
+  sleep 10
+done
+[ "$SSH_OK" = "1" ] || { echo "SSH never became reachable — aborting (pod will be terminated)" >&2; exit 1; }
 
 echo "=== Copying scripts ==="
 "${SCP[@]}" runpod/setup_pod.sh runpod/train_so101.sh "root@$SSH_IP:/workspace/"
