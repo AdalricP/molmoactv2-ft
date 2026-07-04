@@ -15,6 +15,7 @@ BASE_CHECKPOINT="${BASE_CHECKPOINT:-allenai/MolmoAct2-SO100_101}"
 
 cd /workspace
 export HF_HOME=/workspace/hf_cache
+export UV_CACHE_DIR=/workspace/uv_cache   # persist wheel cache on the volume
 export DEBIAN_FRONTEND=noninteractive
 
 echo "=== System info ==="
@@ -40,19 +41,27 @@ if [ ! -d lerobot ]; then
   git clone --depth 1 --quiet https://github.com/huggingface/lerobot.git
 fi
 cd lerobot
-if ! uv sync --locked --extra molmoact2 --extra training 2>/tmp/uv_sync.log; then
+# LeRobot targets Python 3.11; the base image's uv defaults to 3.14, whose
+# union-type (str | None) syntax breaks LeRobot's config parser. Pin 3.11 and
+# discard any wrong-version venv cached on the warm volume.
+PYVER=3.11
+if [ -x .venv/bin/python ] && ! .venv/bin/python --version 2>&1 | grep -q " $PYVER"; then
+  echo "Removing cached venv (wrong Python version)"
+  rm -rf .venv
+fi
+if ! uv sync --locked --python "$PYVER" --extra molmoact2 --extra training 2>/tmp/uv_sync.log; then
   echo "molmoact2 extra not on main (see /tmp/uv_sync.log); falling back to allenai/lerobot molmoact2-policy branch"
   cd /workspace
   rm -rf lerobot
   git clone --depth 1 --quiet -b molmoact2-policy https://github.com/allenai/lerobot.git
   cd lerobot
-  uv sync --locked --extra molmoact2 --extra training
+  uv sync --locked --python "$PYVER" --extra molmoact2 --extra training
 fi
 
-echo "=== Sanity: training deps importable ==="
+echo "=== Sanity: Python + training deps ==="
 # No CLI logins: wandb and huggingface_hub read WANDB_API_KEY / HF_TOKEN env
 # vars directly at runtime.
-uv run python -c "import wandb, datasets, accelerate; print('wandb', wandb.__version__, '| datasets', datasets.__version__, '| accelerate', accelerate.__version__)"
+uv run python -c "import sys, wandb, datasets, accelerate; print('python', sys.version.split()[0], '| wandb', wandb.__version__, '| datasets', datasets.__version__, '| accelerate', accelerate.__version__)"
 
 echo "=== Downloading base checkpoint: $BASE_CHECKPOINT ==="
 uv run python -c "from huggingface_hub import snapshot_download; snapshot_download('$BASE_CHECKPOINT')" >/dev/null
