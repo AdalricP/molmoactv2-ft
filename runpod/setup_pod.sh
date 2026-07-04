@@ -41,10 +41,10 @@ if [ ! -d lerobot ]; then
   git clone --depth 1 --quiet https://github.com/huggingface/lerobot.git
 fi
 cd lerobot
-# LeRobot targets Python 3.11; the base image's uv defaults to 3.14, whose
-# union-type (str | None) syntax breaks LeRobot's config parser. Pin 3.11 and
-# discard any wrong-version venv cached on the warm volume.
-PYVER=3.11
+# Python 3.14 (the base image's uv default) breaks LeRobot's config parser
+# ('str | None is not callable'); 3.11 is below LeRobot's requires-python
+# (>=3.12). 3.12 satisfies both. Discard any wrong-version venv on the volume.
+PYVER=3.12
 if [ -x .venv/bin/python ] && ! .venv/bin/python --version 2>&1 | grep -q " $PYVER"; then
   echo "Removing cached venv (wrong Python version)"
   rm -rf .venv
