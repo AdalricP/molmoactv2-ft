@@ -82,7 +82,12 @@ REMOTE_ENV="DATASET_REPO_ID='$DATASET_REPO_ID' BASE_CHECKPOINT='$BASE_CHECKPOINT
 # resets, which killed a previous attempt mid-install.
 run_remote() {
   local script=$1 name=$2 extra_env=${3:-} timeout_min=${4:-90}
-  retry_ssh "${SSH[@]}" "cd /workspace && rm -f $name.exit && env $REMOTE_ENV $extra_env nohup bash -c 'bash $script; echo \$? > $name.exit' > $name.log 2>&1 < /dev/null &"
+  # Launch under a pidfile lock so a retried SSH (after a dropped connection)
+  # can't start a SECOND instance — the loser used to fail on "output dir
+  # exists" and write a phantom $name.exit=1 while the real run kept going.
+  retry_ssh "${SSH[@]}" "cd /workspace && \
+    if [ -f $name.running ] && kill -0 \$(cat $name.running 2>/dev/null) 2>/dev/null; then echo already-running; \
+    else rm -f $name.exit; env $REMOTE_ENV $extra_env nohup bash -c 'echo \$\$ > $name.running; bash $script; echo \$? > $name.exit; rm -f $name.running' > $name.log 2>&1 < /dev/null & fi"
   local lines=0 misses=0
   for i in $(seq 1 $((timeout_min * 3))); do
     sleep 20
