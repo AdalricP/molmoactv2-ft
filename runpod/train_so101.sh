@@ -35,6 +35,8 @@ export PATH="$HOME/.local/bin:$PATH"
 cd /workspace/lerobot
 export HF_HOME=/workspace/hf_cache
 export TOKENIZERS_PARALLELISM=false
+# Reduce CUDA memory fragmentation (the bs32 OOM error recommended this).
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
 # The output dir persists on the network volume; LeRobot refuses to overwrite an
 # existing one (resume is off). Clear it for a clean start. (Set RESUME=1 to keep
